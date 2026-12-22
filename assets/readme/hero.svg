@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="1200" height="360" viewBox="0 0 1200 360"
+     role="img" aria-labelledby="hero-title hero-desc">
+  <title id="hero-title">Vision Flow — 会融进流光的桌面光标</title>
+  <desc id="hero-desc">Vision Flow 是 Windows 光标特效工具：静止时是白底深蓝描边的 Vision 光标，快速滑动融成彗星拖尾，点击炸开彩色像素粒子。</desc>
+
+  <defs>
+    <linearGradient id="trail" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#F4F8FF" stop-opacity="0.62"/>
+      <stop offset="0.45" stop-color="#A8CEFF" stop-opacity="0.36"/>
+      <stop offset="1" stop-color="#7EC8FF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="trail-core" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="halo" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#7EC8FF" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#7EC8FF" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="1200" height="360" rx="26" fill="#070B12"/>
+  <circle cx="868" cy="168" r="158" fill="url(#halo)"/>
+
+  <g id="title-block">
+    <rect x="64" y="50" width="36" height="3" rx="1.5" fill="#7EC8FF"/>
+    <text x="64" y="88" font-family="ui-monospace, SFMono-Regular, Consolas, monospace"
+          font-size="18" letter-spacing="1.5" fill="#7EC8FF">WINDOWS CURSOR OVERLAY  ·  C++20 / D3D11</text>
+    <text x="64" y="170" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif"
+          font-size="78" font-weight="700" fill="#F4F8FF">Vision Flow</text>
+    <text x="64" y="224" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif"
+          font-size="32" font-weight="600" fill="#D9E5F5">会融进流光的桌面光标</text>
+    <text x="64" y="272" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif"
+          font-size="22" fill="#8EA0B8">停在目标上时，它就是默认的 Vision 光标；</text>
+    <text x="64" y="304" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif"
+          font-size="22" fill="#8EA0B8">快速滑动融成彗星拖尾，点击炸开像素粒子。</text>
+    <text x="64" y="342" font-family="ui-monospace, SFMono-Regular, Consolas, monospace"
+          font-size="18" letter-spacing="0.6" fill="#5F7A9B">VISION CURSOR  /  COMET TRAIL  /  PIXEL BURST</text>
+  </g>
+
+  <line x1="666" y1="56" x2="666" y2="304" stroke="#1B2A40" stroke-width="1.5"/>
+
+  <g id="specimen">
+    <g id="comet-trail">
+      <path d="M 824 184 C 900 202, 1010 186, 1124 120 C 1030 196, 920 220, 824 212 Z" fill="url(#trail)"/>
+      <path d="M 838 195 C 916 205, 1006 184, 1100 132 C 1015 190, 920 212, 838 207 Z" fill="url(#trail-core)"/>
+    </g>
+
+    <g id="cursor" transform="translate(790 128) scale(1.32)">
+      <path d="M 3 5 L 3 53 L 16 42 L 25 62 L 38 56 L 29 36 L 48 35 Z"
+            fill="#02060D" opacity="0.55"/>
+      <path d="M 0 0 L 0 48 L 13 37 L 22 57 L 35 51 L 26 31 L 45 30 Z"
+            fill="#F8FBFF" stroke="#0A1B30" stroke-width="5" stroke-linejoin="round"/>
+    </g>
+
+    <g id="pixel-burst">
+      <circle cx="902" cy="252" r="30" fill="none" stroke="#7EC8FF" stroke-opacity="0.32" stroke-width="2"/>
+      <rect x="868" y="220" width="13" height="13" rx="2" fill="#A78BFA" opacity="0.95" transform="rotate(-12 874 226)"/>
+      <rect x="893" y="211" width="12" height="12" rx="2" fill="#7EC8FF" opacity="0.95" transform="rotate(8 899 217)"/>
+      <rect x="920" y="218" width="13" height="13" rx="2" fill="#FFD166" opacity="0.95" transform="rotate(14 926 224)"/>
+      <rect x="941" y="236" width="11" height="11" rx="2" fill="#6EE7B7" opacity="0.9" transform="rotate(-6 946 241)"/>
+      <rect x="949" y="258" width="14" height="14" rx="2" fill="#FF6B8A" opacity="0.92" transform="rotate(11 956 265)"/>
+      <rect x="935" y="281" width="11" height="11" rx="2" fill="#FF9F5A" opacity="0.82" transform="rotate(-14 940 286)"/>
+      <rect x="912" y="291" width="12" height="12" rx="2" fill="#A78BFA" opacity="0.7" transform="rotate(6 918 297)"/>
+      <rect x="887" y="286" width="11" height="11" rx="2" fill="#7EC8FF" opacity="0.78" transform="rotate(-8 892 291)"/>
+      <rect x="866" y="270" width="13" height="13" rx="2" fill="#FFD166" opacity="0.85" transform="rotate(12 872 276)"/>
+      <rect x="855" y="247" width="10" height="10" rx="2" fill="#6EE7B7" opacity="0.8" transform="rotate(-17 860 252)"/>
+      <rect x="896" y="244" width="12" height="12" rx="2" fill="#FF6B8A" opacity="0.9" transform="rotate(4 902 250)"/>
+      <rect x="916" y="258" width="10" height="10" rx="2" fill="#FFD166" opacity="0.75" transform="rotate(-10 921 263)"/>
+      <rect x="881" y="261" width="9" height="9" rx="2" fill="#7EC8FF" opacity="0.72" transform="rotate(15 885 265)"/>
+      <rect x="903" y="273" width="10" height="10" rx="2" fill="#FF9F5A" opacity="0.62" transform="rotate(-5 908 278)"/>
+    </g>
+  </g>
+</svg>
