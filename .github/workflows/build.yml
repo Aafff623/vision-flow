@@ -1,0 +1,66 @@
+name: Build Windows x64
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ "v*" ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build FluidCursor (Release x64)
+        shell: pwsh
+        run: |
+          .\build.ps1
+
+      - name: Package portable ZIP and compute SHA-256
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist\FluidCursor | Out-Null
+          Copy-Item build\FluidCursor.exe dist\FluidCursor\
+          Copy-Item config.json dist\FluidCursor\
+          Copy-Item restore_cursor.ps1 dist\FluidCursor\
+          Copy-Item install_uiaccess.ps1 dist\FluidCursor\
+          Copy-Item uninstall_uiaccess.ps1 dist\FluidCursor\
+          Copy-Item README.md dist\FluidCursor\
+          Copy-Item LICENSE dist\FluidCursor\
+          Compress-Archive -Path dist\FluidCursor\* -DestinationPath dist\FluidCursor-win64-portable.zip -Force
+          $exeHash = (Get-FileHash build\FluidCursor.exe -Algorithm SHA256).Hash
+          $zipHash = (Get-FileHash dist\FluidCursor-win64-portable.zip -Algorithm SHA256).Hash
+          @"
+          FluidCursor.exe  $exeHash
+          FluidCursor-win64-portable.zip  $zipHash
+          "@ | Set-Content -Path dist\SHA256SUMS.txt -Encoding UTF8
+          Get-Content dist\SHA256SUMS.txt
+
+      - name: Upload portable artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FluidCursor-win64-portable
+          path: |
+            dist/FluidCursor-win64-portable.zip
+            dist/SHA256SUMS.txt
+
+      - name: Publish Release asset on tag push
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          gh release view $tag 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag dist\FluidCursor-win64-portable.zip dist\SHA256SUMS.txt --clobber
+          } else {
+            gh release create $tag dist\FluidCursor-win64-portable.zip dist\SHA256SUMS.txt --title "FluidCursor $tag" --generate-notes
+          }
