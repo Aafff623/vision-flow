@@ -54,12 +54,14 @@ $libs = @(
     "comdlg32.lib"
 ) -join " "
 
-$clCmd = "cl.exe /nologo /std:c++20 /EHsc /W4 /WX- /utf-8 /DUNICODE /D_UNICODE /DNOMINMAX /DWIN32_LEAN_AND_MEAN $optFlags /Fo`"build\\`" /Fe`"build\FluidCursor.exe`" $($sources -join ' ') /link $linkFlags $libs"
+$clCmd = "cl.exe /nologo /std:c++20 /EHsc /W4 /WX- /utf-8 /DUNICODE /D_UNICODE /DNOMINMAX /DWIN32_LEAN_AND_MEAN $optFlags /Fo`"build\\`" /Fe`"build\FluidCursor.exe`" $($sources -join ' ') build\FluidCursor.res /link $linkFlags $libs"
 
 $batFile = Join-Path $BuildDir "run_build.bat"
 @"
 @echo off
 call "$vcvars" >nul 2>&1
+if errorlevel 1 exit /b 1
+rc.exe /nologo /fo"build\FluidCursor.res" "src\FluidCursor.rc"
 if errorlevel 1 exit /b 1
 $clCmd
 "@ | Set-Content -Path $batFile -Encoding ASCII
