@@ -55,6 +55,7 @@ public:
 
     bool Initialize(HWND hostHwnd);
     void Shutdown();
+    bool ReAdd();
 
     void UpdateTooltip(bool enabled, ThemePreset preset);
     HICON Icon() const { return icon_; }

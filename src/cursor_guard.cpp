@@ -251,9 +251,6 @@ bool CursorGuard::CreateTransparentCursorSlots() {
 bool CursorGuard::Initialize() {
     if (initialized_) return true;
 
-    // Start from clean Windows cursors so we capture genuine native originals
-    EmergencyRestoreSystemCursors();
-
     auto selfPriv = QueryTokenPrivileges(GetCurrentProcess());
     selfElevated_ = selfPriv.elevated;
     selfUIAccess_ = selfPriv.uiAccess;
@@ -284,7 +281,7 @@ void CursorGuard::Shutdown() {
     cursorsHidden_ = false;
     selfBandQueried_ = false;
     lastRestoreAttemptMs_ = 0;
-    EmergencyRestoreSystemCursors();
+    RestoreSavedCursors();
 
     for (size_t i = 0; i < kSlotCount; ++i) {
         if (transparentCursors_[i]) {
@@ -301,7 +298,54 @@ void CursorGuard::Shutdown() {
 }
 
 void CursorGuard::EmergencyRestoreSystemCursors() {
-    SystemParametersInfoW(SPI_SETCURSORS, 0, nullptr, 0);
+    HKEY key = nullptr;
+    if (RegOpenKeyExW(
+            HKEY_CURRENT_USER,
+            L"Control Panel\\Cursors",
+            0,
+            KEY_READ,
+            &key) != ERROR_SUCCESS) {
+        SystemParametersInfoW(SPI_SETCURSORS, 0, nullptr, 0);
+        return;
+    }
+
+    bool restoredAny = false;
+    static const wchar_t* kRegistryNames[kSlotCount] = {
+        L"Arrow", L"Hand", L"IBeam", L"SizeWE", L"SizeNS",
+        L"SizeNWSE", L"SizeNESW", L"Crosshair", L"SizeAll"
+    };
+    for (size_t i = 0; i < kSlotCount; ++i) {
+        const auto& slot = kSlots[i];
+        wchar_t path[1024]{};
+        DWORD size = sizeof(path);
+        DWORD type = 0;
+        if (RegQueryValueExW(
+                key,
+                kRegistryNames[i],
+                nullptr,
+                &type,
+                reinterpret_cast<LPBYTE>(path),
+                &size) != ERROR_SUCCESS) {
+            continue;
+        }
+        if (type == REG_EXPAND_SZ) {
+            wchar_t expanded[1024]{};
+            if (ExpandEnvironmentStringsW(path, expanded, 1024) != 0) {
+                wcscpy_s(path, expanded);
+            }
+        }
+        HCURSOR cursor = LoadCursorFromFileW(path);
+        if (cursor && SetSystemCursor(cursor, slot.ocrId)) {
+            restoredAny = true;
+        } else if (cursor) {
+            DestroyCursor(cursor);
+        }
+    }
+    RegCloseKey(key);
+
+    if (!restoredAny) {
+        SystemParametersInfoW(SPI_SETCURSORS, 0, nullptr, 0);
+    }
 }
 
 void CursorGuard::SetCursorsHidden(bool hide) {
@@ -326,47 +370,51 @@ void CursorGuard::SetCursorsHidden(bool hide) {
             lastRestoreAttemptMs_ = 0;
         }
     } else {
-        // Throttle retries if a prior restore failed transiently (e.g. restricted desktop switch)
-        ULONGLONG nowMs = GetTickCount64();
-        if (lastRestoreAttemptMs_ != 0 && (nowMs - lastRestoreAttemptMs_ < 250)) {
-            return;
-        }
-        lastRestoreAttemptMs_ = nowMs;
+        RestoreSavedCursors();
+    }
+}
 
-        bool allRestored = true;
-        for (size_t i = 0; i < kSlotCount; ++i) {
-            if (savedCursors_[i]) {
-                HCURSOR copy = static_cast<HCURSOR>(CopyIcon(savedCursors_[i]));
-                if (copy) {
-                    if (!SetSystemCursor(copy, kSlots[i].ocrId)) {
-                        DestroyCursor(copy);
-                        allRestored = false;
-                    }
-                } else {
+void CursorGuard::RestoreSavedCursors() {
+    if (!initialized_) return;
+
+    ULONGLONG nowMs = GetTickCount64();
+    if (lastRestoreAttemptMs_ != 0 && (nowMs - lastRestoreAttemptMs_ < 250)) {
+        return;
+    }
+    lastRestoreAttemptMs_ = nowMs;
+
+    bool allRestored = true;
+    for (size_t i = 0; i < kSlotCount; ++i) {
+        if (savedCursors_[i]) {
+            HCURSOR copy = static_cast<HCURSOR>(CopyIcon(savedCursors_[i]));
+            if (copy) {
+                if (!SetSystemCursor(copy, kSlots[i].ocrId)) {
+                    DestroyCursor(copy);
                     allRestored = false;
                 }
             } else {
                 allRestored = false;
             }
+        } else {
+            allRestored = false;
+        }
+        sharedHandles_[i] = LoadCursorW(nullptr, kSlots[i].idcId);
+    }
+    bool restored = allRestored;
+    if (!restored) {
+        if (nowMs - lastEmergencyRestoreMs_ >= 1000) {
+            lastEmergencyRestoreMs_ = nowMs;
+            if (SystemParametersInfoW(SPI_SETCURSORS, 0, nullptr, 0) != FALSE) {
+                restored = true;
+            }
+        }
+        for (size_t i = 0; i < kSlotCount; ++i) {
             sharedHandles_[i] = LoadCursorW(nullptr, kSlots[i].idcId);
         }
-        bool restored = allRestored;
-        if (!restored) {
-            // Rate-limit SPI_SETCURSORS fallback so transient desktop-switch errors never spam win32k
-            if (nowMs - lastEmergencyRestoreMs_ >= 1000) {
-                lastEmergencyRestoreMs_ = nowMs;
-                if (SystemParametersInfoW(SPI_SETCURSORS, 0, nullptr, 0) != FALSE) {
-                    restored = true;
-                }
-            }
-            for (size_t i = 0; i < kSlotCount; ++i) {
-                sharedHandles_[i] = LoadCursorW(nullptr, kSlots[i].idcId);
-            }
-        }
-        if (restored) {
-            cursorsHidden_ = false;
-            lastRestoreAttemptMs_ = 0;
-        }
+    }
+    if (restored) {
+        cursorsHidden_ = false;
+        lastRestoreAttemptMs_ = 0;
     }
 }
 

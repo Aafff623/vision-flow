@@ -90,5 +90,11 @@ if (Test-Path $srcCursors) {
     Copy-Item -Path (Join-Path $srcCursors "*.cur") -Destination $dstCursors -Force
 }
 
+$srcLogo = Join-Path $ProjectRoot "assets\vision-flow-logo.ico"
+$dstLogo = Join-Path $BuildDir "VisionFlow.ico"
+if (Test-Path $srcLogo) {
+    Copy-Item -LiteralPath $srcLogo -Destination $dstLogo -Force
+}
+
 Write-Host "Build succeeded: $outExe" -ForegroundColor Green
 Get-Item $outExe | Select-Object Name, Length, LastWriteTime

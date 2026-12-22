@@ -12,6 +12,9 @@ namespace {
 
 constexpr wchar_t kRunRegPath[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 constexpr wchar_t kRunValueName[] = L"FluidCursor";
+constexpr GUID kTrayGuid = {
+    0x7f4c9e21, 0x1d35, 0x4f4e, { 0x9a, 0x7e, 0x23, 0x6c, 0x91, 0x4d, 0x58, 0x02 }
+};
 
 } // namespace
 
@@ -144,12 +147,36 @@ bool TrayUI::Initialize(HWND hostHwnd) {
     nid_.cbSize = sizeof(nid_);
     nid_.hWnd = hostHwnd;
     nid_.uID = 1;
-    nid_.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
+    nid_.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP | NIF_GUID;
+    nid_.guidItem = kTrayGuid;
     nid_.uCallbackMessage = WM_TRAY_ICON;
     nid_.hIcon = icon_;
-    wcsncpy_s(nid_.szTip, L"FluidCursor - 双击打开设置 / 右键快捷菜单 (Ctrl+Alt+M)", _TRUNCATE);
+    wcsncpy_s(nid_.szTip, L"Vision Flow - 双击设置 / 右键菜单 (Ctrl+Alt+M)", _TRUNCATE);
 
     added_ = Shell_NotifyIconW(NIM_ADD, &nid_) != FALSE;
+    if (!added_) {
+        nid_.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
+        added_ = Shell_NotifyIconW(NIM_ADD, &nid_) != FALSE;
+    }
+    if (added_) {
+        nid_.uVersion = NOTIFYICON_VERSION_4;
+        Shell_NotifyIconW(NIM_SETVERSION, &nid_);
+    }
+    return added_;
+}
+
+bool TrayUI::ReAdd() {
+    if (!icon_ || !nid_.hWnd) return false;
+    nid_.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP | NIF_GUID;
+    added_ = Shell_NotifyIconW(NIM_ADD, &nid_) != FALSE;
+    if (!added_) {
+        nid_.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
+        added_ = Shell_NotifyIconW(NIM_ADD, &nid_) != FALSE;
+    }
+    if (added_) {
+        nid_.uVersion = NOTIFYICON_VERSION_4;
+        Shell_NotifyIconW(NIM_SETVERSION, &nid_);
+    }
     return added_;
 }
 
@@ -166,7 +193,7 @@ void TrayUI::Shutdown() {
 
 void TrayUI::UpdateTooltip(bool enabled, ThemePreset preset) {
     if (!added_) return;
-    std::wstring tip = L"FluidCursor - ";
+    std::wstring tip = L"Vision Flow - ";
     tip += enabled ? PresetDisplayName(preset) : L"已暂停 (Ctrl+Alt+M 恢复)";
     wcsncpy_s(nid_.szTip, tip.c_str(), _TRUNCATE);
     nid_.uFlags = NIF_TIP;

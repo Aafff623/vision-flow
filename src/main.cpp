@@ -102,12 +102,19 @@ public:
             return 0;
         }
 
-        // Launch tiny zero-CPU guardian child process so even Task Manager "End Task"
-        // (TerminateProcess) immediately restores Windows system cursors within 1ms!
-        SpawnCursorGuardian();
-
         wakeEvent_ = CreateEventW(nullptr, FALSE, TRUE, nullptr);
         stopEvent_ = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        guardianEventName_ = L"Local\\FluidCursor_GracefulExit_" + std::to_wstring(GetCurrentProcessId());
+        gracefulRestoreEvent_ = CreateEventW(nullptr, TRUE, FALSE, guardianEventName_.c_str());
+        if (!gracefulRestoreEvent_) {
+            CloseHandle(stopEvent_);
+            CloseHandle(wakeEvent_);
+            CloseHandle(mutex);
+            return 1;
+        }
+
+        // Launch tiny zero-CPU guardian child process so abnormal termination restores cursors.
+        SpawnCursorGuardian();
 
         // Register hidden message window AND all overlay windows strictly on the main UI thread.
         // Because the main thread NEVER performs blocking D3D/DWM/VBlank/RPC/file calls,
@@ -115,6 +122,7 @@ public:
         if (!CreateHostWindow()) {
             CloseHandle(stopEvent_);
             CloseHandle(wakeEvent_);
+            CloseHandle(gracefulRestoreEvent_);
             CloseHandle(mutex);
             return 1;
         }
@@ -123,6 +131,7 @@ public:
             DestroyWindow(hostHwnd_);
             CloseHandle(stopEvent_);
             CloseHandle(wakeEvent_);
+            CloseHandle(gracefulRestoreEvent_);
             CloseHandle(mutex);
             return 1;
         }
@@ -134,6 +143,7 @@ public:
             DestroyWindow(hostHwnd_);
             CloseHandle(stopEvent_);
             CloseHandle(wakeEvent_);
+            CloseHandle(gracefulRestoreEvent_);
             CloseHandle(mutex);
             return 1;
         }
@@ -175,12 +185,12 @@ public:
         DestroyRetiredOverlaysOnMainThread();
         D3DRenderer::DestroyOverlayWindows(activeOverlays_);
         DestroyWindow(hostHwnd_);
+        SetEvent(gracefulRestoreEvent_);
         CloseHandle(stopEvent_);
         CloseHandle(wakeEvent_);
+        CloseHandle(gracefulRestoreEvent_);
         CloseHandle(mutex);
 
-        // Final guarantee: system cursors restored cleanly
-        CursorGuard::EmergencyRestoreSystemCursors();
         return 0;
     }
 
@@ -193,6 +203,9 @@ private:
         cmdLine += exePath;
         cmdLine += L"\" --cursor-guardian ";
         cmdLine += std::to_wstring(selfPid);
+        cmdLine += L" \"";
+        cmdLine += guardianEventName_;
+        cmdLine += L"\"";
 
         STARTUPINFOW si{};
         si.cb = sizeof(si);
@@ -226,6 +239,7 @@ private:
             WS_OVERLAPPEDWINDOW,
             0, 0, 0, 0,
             nullptr, nullptr, hInstance_, this);
+        taskbarCreatedMsg_ = RegisterWindowMessageW(L"TaskbarCreated");
         return hostHwnd_ != nullptr;
     }
 
@@ -567,6 +581,11 @@ private:
     }
 
     LRESULT HostWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+        if (msg == taskbarCreatedMsg_) {
+            tray_.ReAdd();
+            return 0;
+        }
+
         switch (msg) {
         case WM_INPUT:
             HandleRawInput(reinterpret_cast<HRAWINPUT>(lParam));
@@ -939,6 +958,8 @@ private:
     HWND hostHwnd_ = nullptr;
     HANDLE wakeEvent_ = nullptr;
     HANDLE stopEvent_ = nullptr;
+    HANDLE gracefulRestoreEvent_ = nullptr;
+    std::wstring guardianEventName_;
     double qpcFreq_ = 1.0;
 
     std::unique_ptr<ConfigManager> configMgr_;
@@ -965,7 +986,8 @@ private:
     std::atomic<bool> menuOpen_{ false };
     std::atomic<bool> configDirty_{ false };
 
-    std::thread renderThread_;
+        std::thread renderThread_;
+        UINT taskbarCreatedMsg_ = 0;
 };
 
 LONG WINAPI CrashHandler(EXCEPTION_POINTERS*) {
@@ -981,8 +1003,6 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
 
     // Ensure system cursors are always restored on any unexpected crash or abnormal exit
     SetUnhandledExceptionFilter(CrashHandler);
-    std::atexit(fc::CursorGuard::EmergencyRestoreSystemCursors);
-
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
 
     // Parse optional CLI flags:
@@ -993,6 +1013,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
     std::wstring shapesPath;
     std::wstring customPath;
     DWORD guardianParentPid = 0;
+    std::wstring guardianEventName;
     bool openSettingsOnStart = false;
     int argc = 0;
     LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
@@ -1008,6 +1029,9 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
                 customPath = argv[++i];
             } else if (i + 1 < argc && wcscmp(argv[i], L"--cursor-guardian") == 0) {
                 guardianParentPid = static_cast<DWORD>(wcstoul(argv[++i], nullptr, 10));
+                if (i + 1 < argc) {
+                    guardianEventName = argv[++i];
+                }
             }
         }
         LocalFree(argv);
@@ -1015,11 +1039,30 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
 
     if (guardianParentPid != 0) {
         HANDLE hParent = OpenProcess(SYNCHRONIZE, FALSE, guardianParentPid);
+        HANDLE hGraceful = guardianEventName.empty()
+            ? nullptr
+            : OpenEventW(SYNCHRONIZE, FALSE, guardianEventName.c_str());
+        HANDLE waits[2]{};
+        DWORD count = 0;
+        DWORD gracefulIndex = 0;
         if (hParent) {
-            WaitForSingleObject(hParent, INFINITE);
+            waits[count++] = hParent;
+        }
+        if (hGraceful) {
+            gracefulIndex = count;
+            waits[count++] = hGraceful;
+        }
+        DWORD waitResult = count ? WaitForMultipleObjects(count, waits, FALSE, INFINITE) : WAIT_FAILED;
+        bool graceful = count && waitResult == WAIT_OBJECT_0 + gracefulIndex;
+        if (hParent) {
             CloseHandle(hParent);
         }
-        fc::CursorGuard::EmergencyRestoreSystemCursors();
+        if (hGraceful) {
+            CloseHandle(hGraceful);
+        }
+        if (!graceful) {
+            fc::CursorGuard::EmergencyRestoreSystemCursors();
+        }
         CoUninitialize();
         return 0;
     }

@@ -59,6 +59,7 @@ private:
 
     bool CreateTransparentCursorSlots();
     void SetCursorsHidden(bool hide);
+    void RestoreSavedCursors();
     bool DetectShapeFromHandle(HCURSOR hCur, CursorShape& outShape) const;
     bool IsBusyWaitCursor(HCURSOR hCur) const;
     bool IsFullscreenAppActive() const;
